@@ -1,0 +1,61 @@
+name: Unzip and Build Flutter APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract zip archive
+        run: |
+          ZIP_FILE=$(ls *.zip | head -n 1)
+          echo "Extracting $ZIP_FILE..."
+          unzip -o "$ZIP_FILE" -d extracted_repo
+          rm -f "$ZIP_FILE"
+          if [ -f "extracted_repo/pubspec.yaml" ]; then
+            cp -r extracted_repo/* .
+            cp -r extracted_repo/.github . 2>/dev/null || true
+          else
+            SUBDIR=$(find extracted_repo -maxdepth 2 -name "pubspec.yaml" -exec dirname {} \; | head -n 1)
+            cp -r "$SUBDIR"/* .
+            cp -r "$SUBDIR"/.github . 2>/dev/null || true
+          fi
+          rm -rf extracted_repo
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests if test directory exists
+        run: |
+          if [ -d "test" ]; then
+            flutter test
+          else
+            echo "No test directory found, skipping tests."
+          fi
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: accounting-erp-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
